@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>コーポレートアクセス 中間報告会 案内</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
+    
+    <!-- FIX: Use the specific UMD build for browser global variable support -->
+    <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
+    
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+
+        // FIX: process.env causes ReferenceError in browser. Use specific global variable or fallback.
+        let firebaseConfig = {};
+        try {
+            if (typeof __firebase_config !== 'undefined') {
+                firebaseConfig = JSON.parse(__firebase_config);
+            }
+        } catch (e) {
+            console.warn("Firebase config parsing failed", e);
+        }
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const apiKey = ""; // Gemini API Key injected by environment
+
+        // Authenticate anonymously
+        signInAnonymously(auth).catch((error) => {
+            console.warn("Auth failed (Offline mode or Config missing)", error);
+        });
+
+        // Mission Data for Context (Used for Ideation)
+        const missionData = {
+            "aeon": { name: "イオンリテール", mission: "「平和」がはじまる。イオンが本気で取り組むべきチャレンジを提案せよ！" },
+            "ichigo": { name: "いちご", mission: "「わたしの豊かさ」が伝播する。いちごの新プロジェクトを提案せよ！" },
+            "kimono": { name: "キモノハーツ", mission: "「次世代のカルチャー」を築く。キモノハーツの新プロジェクトを提案せよ！" },
+            "daiwa": { name: "大和ハウス", mission: "「生きる歓び」が溢れる。未来の景色を提案せよ！" },
+            "techmatrix": { name: "テクマトリックス", mission: "「挑戦が連鎖する」世界を創る。テクマトリックスの未来プロジェクトを提案せよ！" },
+            "nisshin": { name: "日清製粉グループ", mission: "「私たちが望む未来」へ適合するために。日清製粉グループがやるべき新事業を提案せよ！" },
+            "panasonic": { name: "パナソニック エナジー", mission: "「ちょっとした発見」で人類の未来をつくる。私たちがやるしかないプロジェクトを提案せよ！" }
+        };
+
+        // --- Gemini API Call Helper ---
+        async function callGemini(prompt) {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+            const payload = {
+                contents: [{ parts: [{ text: prompt }] }]
+            };
+
+            try {
+                const response = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const data = await response.json();
+                if (data.error) throw new Error(data.error.message);
+                return data.candidates?.[0]?.content?.parts?.[0]?.text || "申し訳ありません、生成できませんでした。";
+            } catch (e) {
+                console.error(e);
+                return "エラーが発生しました。通信環境をご確認の上、もう一度お試しください。";
+            }
+        }
+
+        // --- Feature: Ideation ---
+        window.generateIdea = async () => {
+            const select = document.getElementById('company-select');
+            const input = document.getElementById('keyword-input');
+            const resultArea = document.getElementById('idea-result');
+            
+            const companyKey = select.value;
+            const keyword = input.value;
+
+            if (!companyKey || !keyword) {
+                alert("企業とキーワードを入力してください");
+                return;
+            }
+
+            const company = missionData[companyKey];
+            
+            resultArea.innerHTML = `
+                <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-inner text-center">
+                    <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-purple-600 mx-auto mb-2"></div>
+                    <p class="text-purple-600 font-bold">AIが企画をブレインストーミング中... ✨</p>
+                </div>
+            `;
+
+            const prompt = `あなたはクリエイティブディレクターです。企業のミッション「${company.mission}」に対し、キーワード「${keyword}」を掛け合わせたユニークな新規事業アイデアを1つ提案してください。
+            
+            出力フォーマット:
+            # タイトル: [キャッチーな企画タイトル]
+            # 内容: [100文字以内の簡潔な説明]
+            
+            中学生が考えそうな、夢のある、かつ少し尖ったアイデアにしてください。`;
+
+            const text = await callGemini(prompt);
+            
+            // Simple parsing for display
+            const formattedText = text.replace(/\n/g, '<br>');
+
+            resultArea.innerHTML = `
+                <div class="bg-gradient-to-br from-purple-50 to-indigo-50 p-6 rounded-xl border border-purple-200 shadow-sm relative overflow-hidden">
+                    <div class="absolute top-0 right-0 p-2 opacity-10">
+                        <i data-lucide="sparkles" class="w-24 h-24 text-purple-600"></i>
+                    </div>
+                    <p class="text-xs font-bold text-purple-600 uppercase tracking-wider mb-2">AI Generated Idea ✨</p>
+                    <div class="text-slate-800 leading-relaxed font-medium">
+                        ${formattedText}
+                    </div>
+                    <p class="text-xs text-slate-400 mt-4 text-right">Powered by Gemini</p>
+                </div>
+            `;
+            
+            // Re-initialize icons for the new content
+            if (window.lucide) {
+                lucide.createIcons();
+            }
+        };
+
+    </script>
+    <style>
+        body {
+            font-family: 'Noto Sans JP', sans-serif;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        @media print {
+            .no-print {
+                display: none !important;
+            }
+            body {
+                background-color: white;
+            }
+            .shadow-xl {
+                box-shadow: none;
+            }
+        }
+    </style>
+</head>
+<body class="bg-slate-100 min-h-screen p-4 md:p-8 text-slate-800">
+
+    
+    <!-- Main Content Sheet (A4 Ratio-ish) -->
+    <div class="max-w-5xl mx-auto bg-white shadow-xl rounded-xl overflow-hidden border border-slate-200">
+        
+        <!-- Header -->
+        <header class="bg-gradient-to-r from-blue-900 to-blue-700 text-white p-8 text-center relative overflow-hidden">
+            <div class="absolute top-0 left-0 w-full h-full opacity-10 bg-[url('https://www.transparenttextures.com/patterns/cubes.png')]"></div>
+            <p class="text-blue-200 font-bold tracking-widest mb-2 uppercase">Corporate Access / Inquiry-Based Learning</p>
+            <h1 class="text-3xl md:text-5xl font-extrabold mb-4">企業探究コース 中間報告会</h1>
+            <div class="inline-block bg-white/20 backdrop-blur-sm rounded-full px-6 py-2">
+                <p class="text-lg font-bold flex items-center gap-2">
+                    <i data-lucide="calendar" class="w-5 h-5"></i> 2025年11月27日(木) 
+                    <span class="mx-2">|</span> 
+                    <i data-lucide="map-pin" class="w-5 h-5"></i> 中学2年生 探究授業
+                </p>
+            </div>
+        </header>
+
+        <div class="p-8">
+            <!-- Introduction Section -->
+            <section class="mb-10">
+                <div class="flex flex-col md:flex-row gap-8 items-start">
+                    <div class="md:w-1/2">
+                        <h2 class="text-2xl font-bold text-blue-800 mb-4 flex items-center gap-2">
+                            <i data-lucide="info" class="w-6 h-6 text-orange-500"></i>
+                            本日の授業について
+                        </h2>
+                        <p class="leading-relaxed text-slate-600 mb-4 text-lg">
+                            生徒たちは現在、実在する企業のインターン生として、正解のない問い（ミッション）に挑んでいます。
+                            本日は、これまでのアンケート調査や議論をまとめた<br><span class="font-bold text-orange-600 text-xl">「企画の中間報告会」</span>です。
+                        </p>
+                        <p class="leading-relaxed text-slate-600 text-lg">
+                            まだ完成形ではありません。自分たちのアイディアを他チームにぶつけ、フィードバックをもらうことで、最終プレゼンに向けて企画を磨き上げる重要なプロセスです。
+                        </p>
+                    </div>
+                    
+                    <!-- Process Flow Visual -->
+                    <div class="md:w-1/2 bg-slate-50 rounded-xl p-6 border border-slate-200">
+                        <h3 class="font-bold text-slate-500 mb-4 text-sm uppercase tracking-wider">プロジェクトの流れ</h3>
+                        <div class="space-y-3">
+                            <div class="flex items-center gap-3 opacity-50">
+                                <div class="w-8 h-8 rounded-full bg-slate-300 flex items-center justify-center text-white font-bold">1</div>
+                                <div class="text-sm font-medium">企業へのインターンエントリー・新人研修</div>
+                            </div>
+                            <div class="flex items-center gap-3 opacity-50">
+                                <div class="w-8 h-8 rounded-full bg-slate-300 flex items-center justify-center text-white font-bold">2</div>
+                                <div class="text-sm font-medium">ミッション受け取り・リサーチ</div>
+                            </div>
+                            <div class="flex items-center gap-3 relative">
+                                <div class="absolute -left-2 top-1/2 -translate-y-1/2 w-1 h-12 bg-orange-500 rounded-r"></div>
+                                <div class="w-8 h-8 rounded-full bg-orange-500 flex items-center justify-center text-white font-bold shadow-lg animate-pulse">3</div>
+                                <div class="font-bold text-orange-700 text-lg">企画会議・中間報告 (STEP 17)</div>
+                                <span class="ml-auto bg-orange-100 text-orange-600 text-xs font-bold px-2 py-1 rounded">★今日はココ</span>
+                            </div>
+                            <div class="flex items-center gap-3 opacity-50">
+                                <div class="w-8 h-8 rounded-full bg-slate-300 flex items-center justify-center text-white font-bold">4</div>
+                                <div class="text-sm font-medium">ブラッシュアップ・最終プレゼン</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <hr class="border-slate-200 mb-10">
+
+            <!-- Missions Section -->
+            <section>
+                <h2 class="text-2xl font-bold text-blue-800 mb-6 flex items-center gap-2">
+                    <i data-lucide="target" class="w-6 h-6 text-orange-500"></i>
+                    各企業からのミッション
+                </h2>
+                <p class="mb-6 text-slate-600">
+                    生徒たちは以下の7つの企業に分かれ、それぞれの企業から課された難題（ミッション）の解決策を考案しています。
+                </p>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    
+                    <!-- Mission Card: Aeon -->
+                    <div class="border border-slate-200 rounded-lg p-5 hover:shadow-lg transition-shadow bg-white border-l-4 border-l-pink-500 flex flex-col">
+                        <div class="flex items-center gap-2 mb-3">
+                            <span class="text-xs font-bold bg-pink-100 text-pink-700 px-2 py-1 rounded">小売・流通</span>
+                            <h3 class="font-bold text-lg text-slate-800">イオンリテール</h3>
+                        </div>
+                        <div class="bg-slate-50 p-3 rounded border border-slate-100 flex-grow">
+                            <p class="font-bold text-pink-700 mb-1">「平和」がはじまる</p>
+                            <p class="text-sm text-slate-700 leading-snug">イオンが本気で取り組むべきチャレンジを提案せよ！</p>
+                        </div>
+                    </div>
+
+                    <!-- Mission Card: Ichigo -->
+                    <div class="border border-slate-200 rounded-lg p-5 hover:shadow-lg transition-shadow bg-white border-l-4 border-l-red-500 flex flex-col">
+                        <div class="flex items-center gap-2 mb-3">
+                            <span class="text-xs font-bold bg-red-100 text-red-700 px-2 py-1 rounded">不動産・エネルギー</span>
+                            <h3 class="font-bold text-lg text-slate-800">いちご</h3>
+                        </div>
+                        <div class="bg-slate-50 p-3 rounded border border-slate-100 flex-grow">
+                            <p class="font-bold text-red-700 mb-1">「わたしの豊かさ」が伝播する</p>
+                            <p class="text-sm text-slate-700 leading-snug">いちごの新プロジェクトを提案せよ！</p>
+                        </div>
+                    </div>
+
+                    <!-- Mission Card: Kimono Hearts -->
+                    <div class="border border-slate-200 rounded-lg p-5 hover:shadow-lg transition-shadow bg-white border-l-4 border-l-purple-500 flex flex-col">
+                        <div class="flex items-center gap-2 mb-3">
+                            <span class="text-xs font-bold bg-purple-100 text-purple-700 px-2 py-1 rounded">文化・ファッション</span>
+                            <h3 class="font-bold text-lg text-slate-800">キモノハーツ</h3>
+                        </div>
+                        <div class="bg-slate-50 p-3 rounded border border-slate-100 flex-grow">
+                            <p class="font-bold text-purple-700 mb-1">「次世代のカルチャー」を築く</p>
+                            <p class="text-sm text-slate-700 leading-snug">キモノハーツの新プロジェクトを提案せよ！</p>
+                        </div>
+                    </div>
+
+                    <!-- Mission Card: Daiwa House -->
+                    <div class="border border-slate-200 rounded-lg p-5 hover:shadow-lg transition-shadow bg-white border-l-4 border-l-blue-500 flex flex-col">
+                        <div class="flex items-center gap-2 mb-3">
+                            <span class="text-xs font-bold bg-blue-100 text-blue-700 px-2 py-1 rounded">住宅・建設</span>
+                            <h3 class="font-bold text-lg text-slate-800">大和ハウス</h3>
+                        </div>
+                        <div class="bg-slate-50 p-3 rounded border border-slate-100 flex-grow">
+                            <p class="font-bold text-blue-700 mb-1">「生きる歓び」が溢れる</p>
+                            <p class="text-sm text-slate-700 leading-snug">未来の景色を提案せよ！</p>
+                        </div>
+                    </div>
+
+                    <!-- Mission Card: TechMatrix -->
+                    <div class="border border-slate-200 rounded-lg p-5 hover:shadow-lg transition-shadow bg-white border-l-4 border-l-cyan-500 flex flex-col">
+                        <div class="flex items-center gap-2 mb-3">
+                            <span class="text-xs font-bold bg-cyan-100 text-cyan-700 px-2 py-1 rounded">IT・情報通信</span>
+                            <h3 class="font-bold text-lg text-slate-800">テクマトリックス</h3>
+                        </div>
+                        <div class="bg-slate-50 p-3 rounded border border-slate-100 flex-grow">
+                            <p class="font-bold text-cyan-700 mb-1">「挑戦が連鎖する」世界を創る</p>
+                            <p class="text-sm text-slate-700 leading-snug">テクマトリックスの未来プロジェクトを提案せよ！</p>
+                        </div>
+                    </div>
+
+                    <!-- Mission Card: Nisshin Seifun -->
+                    <div class="border border-slate-200 rounded-lg p-5 hover:shadow-lg transition-shadow bg-white border-l-4 border-l-yellow-500 flex flex-col">
+                        <div class="flex items-center gap-2 mb-3">
+                            <span class="text-xs font-bold bg-yellow-100 text-yellow-700 px-2 py-1 rounded">食品</span>
+                            <h3 class="font-bold text-lg text-slate-800">日清製粉グループ</h3>
+                        </div>
+                        <div class="bg-slate-50 p-3 rounded border border-slate-100 flex-grow">
+                            <p class="font-bold text-yellow-700 mb-1">「私たちが望む未来」へ適合するために</p>
+                            <p class="text-sm text-slate-700 leading-snug">日清製粉グループがやるべき新事業を提案せよ！</p>
+                        </div>
+                    </div>
+
+                     <!-- Mission Card: Panasonic Energy -->
+                     <div class="border border-slate-200 rounded-lg p-5 hover:shadow-lg transition-shadow bg-white border-l-4 border-l-indigo-500 md:col-span-2 lg:col-span-1 flex flex-col">
+                        <div class="flex items-center gap-2 mb-3">
+                            <span class="text-xs font-bold bg-indigo-100 text-indigo-700 px-2 py-1 rounded">エネルギー</span>
+                            <h3 class="font-bold text-lg text-slate-800">パナソニック エナジー</h3>
+                        </div>
+                        <div class="bg-slate-50 p-3 rounded border border-slate-100 flex-grow">
+                            <p class="font-bold text-indigo-700 mb-1">「ちょっとした発見」で人類の未来をつくる</p>
+                            <p class="text-sm text-slate-700 leading-snug">私たちがやるしかないプロジェクトを提案せよ！</p>
+                        </div>
+                    </div>
+
+                </div>
+            </section>
+
+            <!-- AI Experience Section -->
+            <section class="no-print mt-12 bg-slate-900 rounded-2xl p-8 text-white shadow-2xl relative overflow-hidden border border-slate-700">
+                <div class="absolute -top-10 -right-10 w-40 h-40 bg-purple-500 rounded-full blur-3xl opacity-20"></div>
+                <div class="absolute -bottom-10 -left-10 w-40 h-40 bg-blue-500 rounded-full blur-3xl opacity-20"></div>
+                
+                <div class="relative z-10">
+                    <h2 class="text-2xl md:text-3xl font-bold mb-2 flex items-center gap-3">
+                        <i data-lucide="sparkles" class="text-yellow-400"></i>
+                        <span class="bg-clip-text text-transparent bg-gradient-to-r from-blue-200 to-purple-200">
+                            保護者の方も探究体験！AIアイデアソン
+                        </span>
+                    </h2>
+                    <p class="text-slate-300 mb-6">
+                        生徒たちが取り組んでいる「ミッション」と「自由なキーワード」を組み合わせて、AIと一緒に新しい企画のアイデア出しを体験してみましょう。
+                        正解のない問いに挑む面白さを、ぜひ味わってください。
+                    </p>
+
+                    <div class="flex flex-col md:flex-row gap-4 mb-6">
+                        <select id="company-select" class="flex-1 bg-slate-800 border border-slate-600 text-white rounded-lg p-3 focus:ring-2 focus:ring-purple-500 outline-none">
+                            <option value="" disabled selected>挑戦する企業を選択</option>
+                            <option value="aeon">イオンリテール（平和）</option>
+                            <option value="ichigo">いちご（豊かさ）</option>
+                            <option value="kimono">キモノハーツ（カルチャー）</option>
+                            <option value="daiwa">大和ハウス（生きる歓び）</option>
+                            <option value="techmatrix">テクマトリックス（挑戦の連鎖）</option>
+                            <option value="nisshin">日清製粉グループ（望む未来）</option>
+                            <option value="panasonic">パナソニック エナジー（発見）</option>
+                        </select>
+                        <input id="keyword-input" type="text" placeholder="好きなキーワードを入力（例：音楽、スポーツ、ロボット）" class="flex-1 bg-slate-800 border border-slate-600 text-white rounded-lg p-3 focus:ring-2 focus:ring-purple-500 outline-none placeholder-slate-500">
+                        <button onclick="generateIdea()" class="bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-500 hover:to-blue-500 text-white font-bold py-3 px-8 rounded-lg shadow-lg transition-all transform hover:scale-105 flex items-center justify-center gap-2">
+                            <i data-lucide="lightbulb" class="w-5 h-5"></i> アイデア生成 ✨
+                        </button>
+                    </div>
+
+                    <!-- Result Area -->
+                    <div id="idea-result" class="min-h-[100px]">
+                        <!-- Result will be injected here -->
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <!-- Footer -->
+        <footer class="bg-slate-100 p-8 border-t border-slate-200">
+            <div class="flex flex-col md:flex-row items-center justify-between gap-4">
+                <div>
+                    <p class="font-bold text-blue-900 text-lg mb-1">保護者の皆様へ</p>
+                    <p class="text-slate-600 text-sm">
+                        生徒たちの自由な発想、チームでの協力姿勢、そして「楽しんで取り組んでいるか」に注目してご覧ください。<br>
+                        中間報告ならではの「未完成な面白さ」を温かく見守っていただければ幸いです。
+                    </p>
+                </div>
+                <div class="text-right hidden md:block">
+                    <p class="text-xs text-slate-400">QUEST EDUCATION / CORPORATE ACCESS</p>
+                </div>
+            </div>
+        </footer>
+    </div>
+
+    <script>
+        // Initialize Lucide icons safely
+        if (window.lucide) {
+            lucide.createIcons();
+        }
+    </script>
+</body>
+</html>
